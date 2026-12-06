@@ -1,0 +1,1988 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>西屯，我處理！｜臺中市西屯區線上陳情服務網</title>
+
+  <!-- Google Fonts: Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Leaflet CSS & JS (方案 B 真實地理圖資) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              light: '#17B8A6',
+              DEFAULT: '#12A191',
+              dark: '#0D8A7B',
+              deep: '#086358',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* 無障礙字級變數：16px / 18px / 20px */
+    :root {
+      --base-font-size: 16px;
+    }
+    html {
+      font-size: var(--base-font-size);
+      scroll-behavior: smooth;
+    }
+    html.font-size-md {
+      --base-font-size: 18px;
+    }
+    html.font-size-lg {
+      --base-font-size: 20px;
+    }
+
+    body {
+      font-family: 'Noto Sans TC', sans-serif;
+      background-color: #F3F8F8;
+      color: #1E293B;
+      overflow-x: hidden;
+    }
+
+    /* 主視覺藍綠色漸層 (#17B8A6 至 #0D8A7B) */
+    .hero-gradient {
+      background: linear-gradient(160deg, #17B8A6 0%, #12A191 52%, #0D8A7B 100%);
+    }
+
+    /* 頂部導航列漸層 */
+    .navbar-gradient {
+      background: linear-gradient(90deg, #17B8A6 0%, #0E9686 100%);
+    }
+
+    /* 方案 A：官方行政區域圖 SVG 多邊形互動樣式 */
+    .village-shape {
+      stroke: #7C8B99;
+      stroke-width: 1.5;
+      stroke-linejoin: round;
+      transition: fill 0.2s ease, stroke 0.2s ease, stroke-width 0.2s ease, filter 0.2s ease;
+      cursor: pointer;
+    }
+    .village-shape:hover {
+      stroke: #0D8A7B;
+      stroke-width: 2.8;
+      filter: brightness(0.95) drop-shadow(0 3px 6px rgba(13, 138, 123, 0.28));
+    }
+    .village-shape.selected {
+      fill: #17B8A6 !important;
+      stroke: #064E46 !important;
+      stroke-width: 3 !important;
+      filter: drop-shadow(0 6px 12px rgba(23, 184, 166, 0.45));
+    }
+
+    .village-text {
+      pointer-events: none;
+      user-select: none;
+      font-weight: 700;
+      fill: #1E293B;
+      text-anchor: middle;
+      dominant-baseline: central;
+      letter-spacing: 0.04em;
+      transition: fill 0.2s ease, font-size 0.2s ease;
+    }
+    .village-text.selected-text {
+      fill: #FFFFFF !important;
+      font-weight: 900;
+      filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+    }
+
+    /* 脈動選取指示圈 */
+    @keyframes pulseRing {
+      0% {
+        transform: scale(0.85);
+        opacity: 0.95;
+      }
+      70% {
+        transform: scale(1.75);
+        opacity: 0;
+      }
+      100% {
+        transform: scale(1.75);
+        opacity: 0;
+      }
+    }
+    .pulse-ring-circle {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pulseRing 1.8s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+      pointer-events: none;
+    }
+
+    /* 方案 B Leaflet 自訂標籤 */
+    .leaflet-village-marker {
+      background-color: #12A191;
+      color: #FFFFFF;
+      border: 2px solid #FFFFFF;
+      border-radius: 9999px;
+      padding: 2px 8px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+    .leaflet-village-marker:hover {
+      transform: scale(1.15);
+      background-color: #0D8A7B;
+      z-index: 1000 !important;
+    }
+    .leaflet-village-marker.active {
+      background-color: #F59E0B;
+      color: #FFFFFF;
+      border-color: #FFFBEB;
+      transform: scale(1.22);
+      box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.35), 0 4px 10px rgba(0, 0, 0, 0.3);
+      z-index: 1001 !important;
+    }
+
+    /* 動畫 */
+    @keyframes fadeSlideUp {
+      from {
+        opacity: 0;
+        transform: translateY(16px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    .animate-fade-slide {
+      animation: fadeSlideUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* 自訂捲軸 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #E2E8F0;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #94A3B8;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-brand-light selection:text-white">
+
+  <!-- ==================== 頂部固定導覽列 ==================== -->
+  <header class="sticky top-0 z-50 navbar-gradient text-white shadow-md border-b border-white/15">
+    <div class="max-w-5xl mx-auto px-4 h-14 sm:h-16 flex items-center justify-between gap-2">
+      <!-- 左側品牌標題 -->
+      <a href="#top" class="flex items-center gap-2 font-black text-lg sm:text-xl tracking-wide hover:opacity-90 transition shrink-0">
+        <svg class="w-6 h-6 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+        </svg>
+        <span id="navBrandTitle">西屯，我處理！</span>
+      </a>
+
+      <!-- 右側功能按鈕群：A / A+ / A++、歷史紀錄 -->
+      <div class="flex items-center gap-1.5 sm:gap-2.5">
+        <!-- 無障礙字級切換 -->
+        <div class="flex items-center gap-1 bg-black/15 p-1 rounded-xl" role="group" aria-label="字體大小切換">
+          <button type="button" onclick="setFontSize('sm')" id="btnFontSm"
+            class="px-2.5 py-1 text-xs sm:text-sm font-bold rounded-lg transition bg-white text-brand-dark shadow-sm">
+            A
+          </button>
+          <button type="button" onclick="setFontSize('md')" id="btnFontMd"
+            class="px-2.5 py-1 text-xs sm:text-sm font-bold rounded-lg transition text-white hover:bg-white/20 border border-white/35">
+            A+
+          </button>
+          <button type="button" onclick="setFontSize('lg')" id="btnFontLg"
+            class="px-2.5 py-1 text-xs sm:text-sm font-bold rounded-lg transition text-white hover:bg-white/20 border border-white/35">
+            A++
+          </button>
+        </div>
+
+        <!-- 歷史紀錄徽章按鈕 -->
+        <button type="button" onclick="openHistoryModal()" title="查看歷史陳情紀錄"
+          class="relative p-2 rounded-xl bg-white/15 hover:bg-white/25 transition flex items-center gap-1 text-xs sm:text-sm font-bold">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01" />
+          </svg>
+          <span class="hidden md:inline">歷史紀錄</span>
+          <span id="historyBadge" class="hidden absolute -top-1.5 -right-1.5 bg-amber-400 text-slate-900 text-[11px] font-black min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center shadow">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== 主視覺 Hero 區塊 ==================== -->
+  <section id="top" class="hero-gradient text-white py-14 sm:py-20 px-4 text-center relative overflow-hidden">
+    <div class="absolute inset-0 pointer-events-none opacity-15">
+      <div class="absolute -top-24 -left-24 w-80 h-80 rounded-full bg-white blur-3xl"></div>
+      <div class="absolute -bottom-24 -right-20 w-96 h-96 rounded-full bg-teal-200 blur-3xl"></div>
+    </div>
+
+    <div class="max-w-2xl mx-auto relative z-10">
+      <h1 id="heroTitle" class="text-4xl sm:text-5xl md:text-6xl font-black tracking-wider mb-5 drop-shadow-sm">
+        西屯，我處理！
+      </h1>
+      <p id="heroSubtitle" class="text-base sm:text-xl font-medium leading-relaxed text-white/95 mb-9 tracking-wide">
+        您的問題，芩妤處理；<br />
+        勤於處理，您的問題
+      </p>
+      <a href="#map-section"
+        class="inline-flex items-center justify-center gap-2 bg-white text-brand-dark font-black text-base sm:text-lg px-8 py-4 rounded-full shadow-lg hover:shadow-xl hover:scale-105 active:scale-95 transition-all duration-200">
+        <span>點選你的里，開始陳情</span>
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+      </a>
+    </div>
+  </section>
+
+  <!-- ==================== 主要互動區：西屯區各里位置圖 ==================== -->
+  <main class="max-w-5xl mx-auto px-4 py-8 sm:py-12">
+    <section id="map-section" class="bg-white rounded-3xl shadow-sm border border-slate-200/90 p-5 sm:p-8">
+      <!-- 區塊標題 -->
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+        <div class="flex items-center gap-3">
+          <span class="w-1.5 h-8 bg-brand-light rounded-full shrink-0"></span>
+          <h2 class="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight">
+            臺中市西屯區行政區域圖（共 39 里）
+          </h2>
+        </div>
+        <span class="text-xs font-bold text-brand-dark bg-brand-light/10 px-3 py-1 rounded-full">
+          支援地圖點選與下拉選單雙向同步
+        </span>
+      </div>
+
+      <!-- 操作說明 -->
+      <p class="text-sm sm:text-base text-slate-600 leading-relaxed mb-6">
+        點選您居住的里別，下方即會自動展開專屬陳情選項。地圖支援滑鼠拖曳平移、滾輪或雙指放大縮小，亦可直接透過下方下拉選單快速選取。
+      </p>
+
+      <!-- 快捷下拉選單列（依 5 大生活圈分組） -->
+      <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 sm:p-4 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <label for="villageSelect" class="text-sm sm:text-base font-bold text-slate-700 shrink-0">
+          不想操作地圖？直接選你的里：
+        </label>
+        <div class="relative w-full sm:w-72">
+          <select id="villageSelect" onchange="handleSelectDropdown(this.value)"
+            class="w-full appearance-none bg-white border border-slate-300 hover:border-brand-light focus:border-brand-light focus:ring-2 focus:ring-brand-light/25 rounded-xl px-4 py-2.5 pr-10 text-sm sm:text-base font-bold text-slate-800 transition cursor-pointer outline-none">
+            <option value="">請選擇里別（全區 39 里）</option>
+          </select>
+          <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-slate-500">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 9l4-4 4 4m0 6l-4 4-4-4" />
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- Segmented Control 雙地圖模式切換按鈕 -->
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+        <div class="inline-flex p-1 bg-slate-100 rounded-2xl border border-slate-200 self-start" role="tablist">
+          <button type="button" id="tabModeA" onclick="switchMapMode('A')" role="tab" aria-selected="true"
+            class="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition bg-white text-brand-dark shadow-sm">
+            <span>🗺️ 行政區域圖（方案 A）</span>
+          </button>
+          <button type="button" id="tabModeB" onclick="switchMapMode('B')" role="tab" aria-selected="false"
+            class="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition text-slate-600 hover:text-slate-900">
+            <span>🌐 真實街景地圖（方案 B）</span>
+          </button>
+        </div>
+
+        <!-- 狀態圖例 -->
+        <div class="flex items-center gap-4 text-xs font-bold text-slate-600">
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-3.5 h-3.5 rounded-sm bg-[#CBE5D8] border border-slate-400 inline-block"></span> 39里行政區
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="w-3.5 h-3.5 rounded-sm bg-[#17B8A6] border border-[#064E46] inline-block"></span> 已選中里別
+          </span>
+        </div>
+      </div>
+
+      <!-- ==================== 地圖容器區 ==================== -->
+      <div class="relative w-full h-[420px] sm:h-[540px] rounded-2xl overflow-hidden border-2 border-slate-200 bg-gradient-to-b from-[#F8FAFC] to-[#EEF5F5] select-none">
+
+        <!-- 【方案 A】精準依據《臺中市西屯區行政區域圖》重繪之互動式 SVG 向量地圖 -->
+        <div id="mapContainerA" class="w-full h-full relative cursor-grab active:cursor-grabbing">
+
+          <!-- 懸浮 Tooltip 提示卡片 -->
+          <div id="floatingTooltip" class="hidden pointer-events-none fixed z-[999] bg-slate-900/95 text-white px-3.5 py-2.5 rounded-xl shadow-xl border border-white/15 max-w-[240px] text-xs leading-relaxed">
+            <div class="font-black text-sm text-[#4FD1C5] mb-0.5" id="ttName">里名</div>
+            <div class="text-amber-300 font-bold mb-1" id="ttZone">生活圈</div>
+            <div class="text-slate-200" id="ttDesc">特色簡介</div>
+          </div>
+
+          <!-- 左上角狀態提示列 -->
+          <div class="absolute top-3 left-3 z-10 bg-white/95 backdrop-blur-xs px-3.5 py-2 rounded-xl border border-slate-200 shadow-sm pointer-events-none max-w-[72%]">
+            <p class="text-xs sm:text-sm font-bold text-slate-700 truncate" id="hoverVillageHint">
+              點擊任一行政里區塊開始陳情（支援拖曳與縮放）
+            </p>
+          </div>
+
+          <!-- 右上角放大 / 縮小 / 重置視角控制鈕 -->
+          <div class="absolute top-3 right-3 z-10 flex flex-col gap-1 bg-white/95 backdrop-blur-xs p-1.5 rounded-xl border border-slate-200 shadow-md">
+            <button type="button" onclick="zoomSvg(1.25)" title="放大地圖"
+              class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 active:bg-slate-200 text-slate-800 font-black text-lg transition">
+              +
+            </button>
+            <button type="button" onclick="zoomSvg(0.8)" title="縮小地圖"
+              class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 active:bg-slate-200 text-slate-800 font-black text-lg transition">
+              −
+            </button>
+            <button type="button" onclick="resetSvgTransform()" title="重置視角"
+              class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-100 active:bg-slate-200 text-brand-dark text-[11px] font-black transition border-t border-slate-200 pt-0.5">
+              重置
+            </button>
+          </div>
+
+          <!-- 左下角方位指北針 -->
+          <div class="absolute bottom-3 left-3 z-10 w-9 h-9 rounded-full bg-white/90 border border-slate-200 shadow-sm flex flex-col items-center justify-center pointer-events-none text-[10px] font-black text-slate-600">
+            <span class="text-rose-500 leading-none">▲</span>
+            <span class="leading-none">N</span>
+          </div>
+
+          <!-- SVG 行政區域圖畫布 (viewBox="0 0 1000 760") -->
+          <svg id="xitunSvgMap" class="w-full h-full" viewBox="0 0 1000 760" preserveAspectRatio="xMidYMid meet">
+            <defs>
+              <linearGradient id="pastelBlue" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#B9D2EB" />
+                <stop offset="100%" stop-color="#DCEAF7" />
+              </linearGradient>
+              <linearGradient id="pastelGreen" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#B7D99C" />
+                <stop offset="100%" stop-color="#DCECCB" />
+              </linearGradient>
+              <linearGradient id="pastelYellow" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#F2E9A1" />
+                <stop offset="100%" stop-color="#FAF6D4" />
+              </linearGradient>
+              <linearGradient id="pastelPink" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#F4D5D8" />
+                <stop offset="100%" stop-color="#FAEBEC" />
+              </linearGradient>
+              <linearGradient id="pastelPurple" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#D4D3E6" />
+                <stop offset="100%" stop-color="#ECEBF4" />
+              </linearGradient>
+              <linearGradient id="pastelTeal" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#B8DFDC" />
+                <stop offset="100%" stop-color="#DFF2F0" />
+              </linearGradient>
+            </defs>
+
+            <!-- 可拖曳縮放之主視圖群組 -->
+            <g id="svgViewport" transform="translate(0,0) scale(1)">
+              <g id="shadowBaseLayer" transform="translate(-4, 11)" opacity="0.55"></g>
+              <g id="villagesPolygonLayer"></g>
+              <g id="pulseIndicatorLayer"></g>
+              <g id="villagesLabelLayer"></g>
+            </g>
+          </svg>
+        </div>
+
+        <!-- 【方案 B】Leaflet + OpenStreetMap 真實地理圖資 -->
+        <div id="mapContainerB" class="hidden w-full h-full relative">
+          <div id="leafletMap" class="w-full h-full z-0"></div>
+          <div id="leafletFallbackBanner" class="hidden absolute inset-x-3 top-3 z-[1000] bg-amber-50 border border-amber-300 text-amber-900 px-4 py-2.5 rounded-xl shadow-md flex items-center justify-between gap-2 text-xs sm:text-sm">
+            <span>目前環境無法載入外部街道圖磚，建議切換回行政區域圖。</span>
+            <button type="button" onclick="switchMapMode('A')" class="shrink-0 bg-amber-500 text-white font-bold px-3 py-1 rounded-lg">切回方案 A</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 動態展開：陳情表單區塊 ==================== -->
+    <section id="petition-section" class="hidden mt-8 bg-white rounded-3xl shadow-md border-2 border-brand-light/40 p-5 sm:p-8 animate-fade-slide">
+      <!-- 已選里別確認橫幅 -->
+      <div class="bg-gradient-to-r from-[#17B8A6]/10 to-[#0D8A7B]/5 border border-[#17B8A6]/30 rounded-2xl p-4 sm:p-5 mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <div class="flex flex-wrap items-center gap-2 mb-1.5">
+            <span class="inline-flex items-center gap-1 bg-brand-light text-white text-xs font-black px-2.5 py-0.5 rounded-full">
+              ✓ 已鎖定陳情里別
+            </span>
+            <span id="selectedVillageZoneBadge" class="inline-block bg-white text-brand-dark border border-brand-light/40 text-xs font-bold px-2.5 py-0.5 rounded-full">
+              生活圈標籤
+            </span>
+          </div>
+          <h3 class="text-2xl sm:text-3xl font-black text-slate-800">
+            臺中市西屯區 <span id="selectedVillageTitle" class="text-brand-dark underline decoration-amber-400 decoration-4 underline-offset-4">--里</span>
+          </h3>
+          <p id="selectedVillageDesc" class="text-xs sm:text-sm text-slate-600 mt-1">
+            里別特色說明
+          </p>
+        </div>
+
+        <button type="button" onclick="clearSelection()"
+          class="shrink-0 text-xs sm:text-sm font-bold text-slate-700 hover:text-brand-dark bg-white hover:bg-slate-50 border border-slate-300 px-4 py-2.5 rounded-xl shadow-xs transition">
+          ↻ 一鍵更換里別
+        </button>
+      </div>
+
+      <!-- 陳情表單 -->
+      <form id="petitionForm" onsubmit="handleFormSubmit(event)" class="space-y-6">
+
+        <!-- 1. 案件類別快選膠囊按鈕 -->
+        <div>
+          <label class="block text-sm sm:text-base font-black text-slate-800 mb-2.5">
+            1. 請選擇陳情案件類別 <span class="text-rose-500">*</span>
+          </label>
+          <div id="categoryChips" class="flex flex-wrap gap-2"></div>
+          <input type="hidden" id="selectedCategory" required />
+        </div>
+
+        <!-- 2. 發生詳細地點 -->
+        <div>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <label for="locationInput" class="text-sm sm:text-base font-black text-slate-800">
+              2. 發生詳細地點／路名或地標 <span class="text-rose-500">*</span>
+            </label>
+            <button type="button" onclick="fillCurrentGpsHint()"
+              class="text-xs font-bold text-brand-dark hover:text-brand-deep bg-brand-light/10 hover:bg-brand-light/20 px-2.5 py-1 rounded-lg transition">
+              📍 取得目前 GPS 座標輔助定位
+            </button>
+          </div>
+          <input type="text" id="locationInput" required
+            placeholder="例如：臺中市西屯區〇〇里..."
+            class="w-full rounded-xl border border-slate-300 focus:border-brand-light focus:ring-2 focus:ring-brand-light/25 px-4 py-3 text-sm sm:text-base text-slate-800 outline-none transition" />
+        </div>
+
+        <!-- 3. 陳情問題詳細描述（含常用問題範本一鍵帶入） -->
+        <div>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <label for="contentInput" class="text-sm sm:text-base font-black text-slate-800">
+              3. 陳情問題詳細描述 <span class="text-rose-500">*</span>
+            </label>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-xs text-slate-500 font-bold">常用範本：</span>
+              <button type="button" onclick="applyTemplate('路面出現明顯坑洞凹陷，行經機車容易打滑危險，請協助儘速派員修補平整。')"
+                class="text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-lg transition">
+                + 路面坑洞
+              </button>
+              <button type="button" onclick="applyTemplate('此處路燈夜間不亮／閃爍不定，影響夜間行人與車輛通行安全，請協助檢修。')"
+                class="text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-lg transition">
+                + 路燈故障
+              </button>
+              <button type="button" onclick="applyTemplate('側溝淤積落葉雜物且散發異味，遇雨容易積水，請協助安排清淤疏通。')"
+                class="text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 px-2.5 py-1 rounded-lg transition">
+                + 水溝清淤
+              </button>
+            </div>
+          </div>
+          <textarea id="contentInput" rows="4" required
+            placeholder="請詳細說明現場狀況、發生時間或希望協助改善的方向..."
+            class="w-full rounded-xl border border-slate-300 focus:border-brand-light focus:ring-2 focus:ring-brand-light/25 px-4 py-3 text-sm sm:text-base text-slate-800 outline-none transition resize-y"></textarea>
+        </div>
+
+        <!-- 4. 現場照片上傳（支援多張圖片預覽與移除） -->
+        <div>
+          <label class="block text-sm sm:text-base font-black text-slate-800 mb-2">
+            4. 現場照片上傳（選填，支援多張預覽，最多 4 張）
+          </label>
+          <div class="flex flex-wrap items-center gap-3">
+            <label for="photoInput"
+              class="cursor-pointer inline-flex items-center gap-2 bg-slate-50 hover:bg-brand-light/5 border-2 border-dashed border-slate-300 hover:border-brand-light text-slate-700 font-bold text-sm px-4 py-3 rounded-xl transition">
+              <svg class="w-5 h-5 text-brand-light" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+              <span>選取或拍攝現場照片</span>
+            </label>
+            <input type="file" id="photoInput" accept="image/*" multiple class="hidden" onchange="handlePhotoUpload(event)" />
+          </div>
+          <div id="photoPreviewGrid" class="mt-3 flex flex-wrap gap-3"></div>
+        </div>
+
+        <!-- 5. 陳情人聯絡資訊與匿名切換開關 -->
+        <div class="bg-slate-50 rounded-2xl p-4 sm:p-5 border border-slate-200">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+            <span class="text-sm sm:text-base font-black text-slate-800">5. 陳情人聯絡資訊</span>
+            <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+              <input type="checkbox" id="anonymousToggle" onchange="toggleAnonymous(this.checked)" class="sr-only peer" />
+              <div class="relative w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand-light"></div>
+              <span class="text-xs sm:text-sm font-bold text-slate-700">匿名陳情</span>
+            </label>
+          </div>
+          <div id="contactFieldsGrid" class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 transition-opacity">
+            <div>
+              <label for="nameInput" class="block text-xs font-bold text-slate-600 mb-1">姓名／稱呼</label>
+              <input type="text" id="nameInput" placeholder="例如：林先生 / 陳小姐"
+                class="w-full bg-white rounded-xl border border-slate-300 focus:border-brand-light px-3.5 py-2.5 text-sm outline-none" />
+            </div>
+            <div>
+              <label for="phoneInput" class="block text-xs font-bold text-slate-600 mb-1">聯絡電話</label>
+              <input type="tel" id="phoneInput" placeholder="09XX-XXX-XXX"
+                class="w-full bg-white rounded-xl border border-slate-300 focus:border-brand-light px-3.5 py-2.5 text-sm outline-none" />
+            </div>
+            <div>
+              <label for="socialInput" class="block text-xs font-bold text-slate-600 mb-1">LINE ID / Email</label>
+              <input type="text" id="socialInput" placeholder="方便回報案件進度"
+                class="w-full bg-white rounded-xl border border-slate-300 focus:border-brand-light px-3.5 py-2.5 text-sm outline-none" />
+            </div>
+          </div>
+        </div>
+
+        <!-- 送出按鈕 -->
+        <div class="pt-1">
+          <button type="submit" id="submitPetitionBtn"
+            class="w-full hero-gradient text-white font-black text-base sm:text-lg py-4 rounded-2xl shadow-lg hover:shadow-xl hover:brightness-105 active:scale-[0.99] transition flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+            </svg>
+            <span id="submitBtnText">送出陳情案件並產生追蹤編號</span>
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ==================== 送出成功追蹤編號與摘要卡片 ==================== -->
+    <section id="result-section" class="hidden mt-8 bg-white rounded-3xl shadow-lg border-2 border-brand-light p-6 sm:p-8 animate-fade-slide">
+      <div class="flex items-center gap-3.5 text-brand-dark mb-5">
+        <div class="w-12 h-12 rounded-full bg-brand-light/15 flex items-center justify-center shrink-0">
+          <svg class="w-7 h-7 text-brand-light" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+          </svg>
+        </div>
+        <div>
+          <h3 class="text-xl sm:text-2xl font-black text-slate-800">陳情單已成功建立！</h3>
+          <p class="text-xs sm:text-sm text-slate-500">已自動儲存至本機「歷史陳情紀錄」</p>
+        </div>
+      </div>
+
+      <!-- Google 試算表同步狀態提示 -->
+      <div id="sheetSyncBanner" class="mb-4 px-4 py-3 rounded-xl border text-xs sm:text-sm font-bold flex items-center gap-2 bg-slate-50 border-slate-200 text-slate-700">
+        <span id="sheetSyncIcon">ℹ️</span>
+        <span id="sheetSyncText">檢查 Google 試算表同步狀態中...</span>
+      </div>
+
+      <!-- 追蹤編號與摘要內容 -->
+      <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 mb-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-200">
+          <span class="text-xs sm:text-sm font-bold text-slate-500">專屬案件追蹤編號</span>
+          <span id="ticketIdDisplay" class="font-mono font-black text-base sm:text-lg text-brand-dark bg-brand-light/15 px-3.5 py-1 rounded-lg">
+            XT-20261206-0001
+          </span>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-slate-200 text-xs sm:text-sm">
+          <span class="font-bold text-slate-500">預設接收陳情信箱</span>
+          <span id="recipientEmailDisplay" class="font-mono font-bold text-slate-800 bg-white border border-slate-200 px-3 py-1 rounded-lg">
+            service@example.com
+          </span>
+        </div>
+        <pre id="ticketSummaryText" class="whitespace-pre-wrap font-sans text-sm text-slate-700 leading-relaxed"></pre>
+      </div>
+
+      <!-- 操作按鈕群 -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <button type="button" onclick="sendTicketViaMailto()"
+          class="flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 text-white font-black py-3.5 px-4 rounded-xl shadow transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+          </svg>
+          <span>寄出陳情信（Email）</span>
+        </button>
+
+        <button type="button" onclick="copyTicketText()"
+          class="flex items-center justify-center gap-2 bg-brand-light hover:bg-brand-dark text-white font-black py-3.5 px-4 rounded-xl shadow transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+          </svg>
+          <span>複製完整案件摘要</span>
+        </button>
+
+        <button type="button" onclick="openHistoryModal()"
+          class="flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-900 text-white font-bold py-3.5 px-4 rounded-xl shadow transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span>查看歷史陳情紀錄</span>
+        </button>
+      </div>
+
+      <div class="mt-4 text-center">
+        <button type="button" onclick="resetForNewPetition()" class="text-sm font-bold text-brand-dark hover:underline">
+          + 繼續新增另一筆陳情案件
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== 頁尾 ==================== -->
+  <footer class="bg-slate-900 text-slate-400 py-10 px-4 mt-14">
+    <div class="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
+      <div>
+        <p id="footerTitle" class="text-white font-black text-lg mb-1">西屯，我處理！</p>
+        <p class="text-xs sm:text-sm">臺中市西屯區 39 里線上便民陳情與市政反映服務平台</p>
+      </div>
+      <div class="flex items-center gap-3">
+        <button type="button" onclick="openHistoryModal()"
+          class="text-xs sm:text-sm font-bold text-white bg-white/10 hover:bg-white/20 px-4 py-2.5 rounded-xl transition">
+          歷史陳情紀錄
+        </button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ==================== 彈窗：歷史陳情紀錄 ==================== -->
+  <div id="historyModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden animate-fade-slide">
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+        <h3 class="text-lg font-black text-slate-800">歷史陳情紀錄（本機保存）</h3>
+        <button type="button" onclick="closeHistoryModal()" class="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+      <div id="historyListContainer" class="p-6 overflow-y-auto space-y-4 flex-1"></div>
+    </div>
+  </div>
+
+  <!-- ==================== Toast 輕量提示 ==================== -->
+  <div id="toastBox" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] pointer-events-none opacity-0 transition-opacity duration-300">
+    <div id="toastMessage" class="bg-slate-900/95 text-white text-sm font-bold px-5 py-3 rounded-full shadow-xl">
+      提示訊息
+    </div>
+  </div>
+
+  <!-- ==================== JavaScript 核心資料與邏輯 ==================== -->
+  <script>
+    /**
+     * 臺中市西屯區完整 39 里資料集
+     * 嚴格依據《臺中市西屯區行政區域圖》建構無縫接壤多邊形座標 (viewBox: 0 0 1000 760)
+     * 並搭配真實經緯度座標供方案 B 使用
+     */
+    const XITUN_VILLAGES = [
+      // ==================== 1. 西北大肚山／中科區（6里） ====================
+      {
+        name: "林厝里",
+        zone: "西北大肚山／中科區",
+        desc: "西屯最北端大型行政里，涵蓋中部科學園區北側、國安國宅與都會公園周邊。",
+        fill: "url(#pastelBlue)",
+        points: "165,32 330,45 480,62 605,78 595,120 575,180 550,210 475,205 445,260 398,295 340,248 250,218 112,175 135,105",
+        labelPos: [345, 138],
+        fontSize: 17,
+        lat: 24.2055, lng: 120.6185
+      },
+      {
+        name: "福瑞里",
+        zone: "西北大肚山／中科區",
+        desc: "林厝里西南側、福聯里東側，包含瑞聯天地大型社區與福科國中學區。",
+        fill: "url(#pastelPurple)",
+        points: "230,272 285,262 315,292 310,335 235,342 230,305",
+        labelPos: [272, 303],
+        fontSize: 14,
+        lat: 24.1812, lng: 120.6115
+      },
+      {
+        name: "福聯里",
+        zone: "西北大肚山／中科區",
+        desc: "西屯最西側中部偏北區塊，鄰近東海大學牧場與工業區北側住宅群。",
+        fill: "url(#pastelPink)",
+        points: "112,175 250,218 340,248 398,295 385,318 315,292 285,262 230,272 235,342 288,365 280,388 155,408 72,395 62,368 158,358 162,332 62,302 82,235",
+        labelPos: [182, 342],
+        fontSize: 15,
+        lat: 24.1782, lng: 120.6062
+      },
+      {
+        name: "福林里",
+        zone: "西北大肚山／中科區",
+        desc: "福瑞里東側、永安里南側，福科路與西屯路三段核心生活圈。",
+        fill: "url(#pastelYellow)",
+        points: "315,292 385,318 425,335 395,392 365,398 288,365 310,335",
+        labelPos: [352, 345],
+        fontSize: 14.5,
+        lat: 24.1848, lng: 120.6188
+      },
+      {
+        name: "福雅里",
+        zone: "西北大肚山／中科區",
+        desc: "福林里東南側精緻住宅區，福雅路與福科路交會處，新興大樓林立。",
+        fill: "url(#pastelPurple)",
+        points: "425,335 470,352 452,402 395,392",
+        labelPos: [434, 369],
+        fontSize: 13.5,
+        lat: 24.1872, lng: 120.6228
+      },
+      {
+        name: "永安里",
+        zone: "西北大肚山／中科區",
+        desc: "中北部大型區塊，西屯路三段商圈、玉門路與中科特區核心。",
+        fill: "url(#pastelGreen)",
+        points: "398,295 445,260 475,205 550,210 578,245 572,312 602,328 575,382 555,418 470,352 425,335 385,318",
+        labelPos: [498, 298],
+        fontSize: 16,
+        lat: 24.1912, lng: 120.6178
+      },
+
+      // ==================== 2. 西南部工業區／溪西區（6里） ====================
+      {
+        name: "協和里",
+        zone: "西南部工業區／溪西區",
+        desc: "西屯西南部最大型行政里，涵蓋臺中工業區與安和國中周邊。",
+        fill: "url(#pastelYellow)",
+        points: "120,425 225,442 308,492 342,522 365,515 372,462 395,468 415,495 492,535 462,625 442,718 395,712 315,672 225,658 175,605 115,595 75,558 18,522 10,485 45,442 102,445",
+        labelPos: [225, 558],
+        fontSize: 18,
+        lat: 24.1725, lng: 120.6065
+      },
+      {
+        name: "福恩里",
+        zone: "西南部工業區／溪西區",
+        desc: "協和里北側橫向區塊，臺灣大道四段與中港澄清醫院周邊生活圈。",
+        fill: "url(#pastelGreen)",
+        points: "155,408 280,388 365,398 372,438 365,515 342,522 308,492 225,442 120,425 142,412",
+        labelPos: [268, 428],
+        fontSize: 15,
+        lat: 24.1795, lng: 120.6095
+      },
+      {
+        name: "福中里",
+        zone: "西南部工業區／溪西區",
+        desc: "福恩里與福和里之間的狹長南北向行政里，緊鄰東海與工業區住宅。",
+        fill: "url(#pastelYellow)",
+        points: "365,398 386,402 372,512 342,522 365,515 372,438",
+        labelPos: [366, 462],
+        fontSize: 12.5,
+        vertical: true,
+        lat: 24.1770, lng: 120.6135
+      },
+      {
+        name: "福和里",
+        zone: "西南部工業區／溪西區",
+        desc: "福中里東側區塊，臺灣大道與安和路口，中港轉運站交通樞紐。",
+        fill: "url(#pastelPurple)",
+        points: "386,402 395,392 452,402 442,438 548,488 532,512 415,495 395,468 372,462 372,512",
+        labelPos: [414, 444],
+        fontSize: 14,
+        lat: 24.1755, lng: 120.6168
+      },
+      {
+        name: "福安里",
+        zone: "西南部工業區／溪西區",
+        desc: "永安里南側、西墩里西側，臺灣大道四段與安和路東側核心區。",
+        fill: "url(#pastelGreen)",
+        points: "470,352 555,418 552,455 548,488 442,438 452,402",
+        labelPos: [502, 422],
+        fontSize: 15,
+        lat: 24.1815, lng: 120.6152
+      },
+      {
+        name: "龍潭里",
+        zone: "西南部工業區／溪西區",
+        desc: "西屯最南端偏西行政里，鄰近筏子溪河濱公園與環中路南段。",
+        fill: "url(#pastelPink)",
+        points: "462,625 562,642 565,718 518,722 485,738 442,718",
+        labelPos: [506, 682],
+        fontSize: 15,
+        lat: 24.1618, lng: 120.6255
+      },
+
+      // ==================== 3. 東北／水湳／港尾區（6里） ====================
+      {
+        name: "廣福里",
+        zone: "東北／水湳／港尾區",
+        desc: "中北部偏東區塊，廣福路與中科路北側，鄰近中央公園北端與綠美圖。",
+        fill: "url(#pastelYellow)",
+        points: "605,78 618,125 655,112 722,128 748,175 712,218 688,248 698,288 662,315 602,328 572,312 578,245 550,210 575,180 595,120",
+        labelPos: [648, 202],
+        fontSize: 16,
+        lat: 24.1985, lng: 120.6425
+      },
+      {
+        name: "港尾里",
+        zone: "東北／水湳／港尾區",
+        desc: "西屯東北角大型區塊，中清路二段與環中路交會，果菜市場與國道一號門戶。",
+        fill: "url(#pastelPink)",
+        points: "722,128 765,72 805,65 832,95 885,95 928,132 912,182 895,212 912,248 872,318 852,368 835,368 832,325 785,322 775,278 698,288 688,248 712,218 748,175",
+        labelPos: [818, 205],
+        fontSize: 17,
+        lat: 24.1972, lng: 120.6585
+      },
+      {
+        name: "西墩里",
+        zone: "東北／水湳／港尾區",
+        desc: "西屯中央核心樞紐區塊，西屯老街、西屯市場與傳統信仰中心所在地。",
+        fill: "url(#pastelBlue)",
+        points: "602,328 662,315 698,288 775,278 742,322 708,332 678,332 652,375 638,448 615,478 552,478 552,455 555,418 575,382",
+        labelPos: [592, 418],
+        fontSize: 15,
+        lat: 24.1822, lng: 120.6385
+      },
+      {
+        name: "西安里",
+        zone: "東北／水湳／港尾區",
+        desc: "西墩里東側南北向區塊，鄰近逢甲大學西側與水湳經貿園區西緣。",
+        fill: "url(#pastelGreen)",
+        points: "652,375 678,332 708,332 705,408 685,432 678,468 655,485 638,448",
+        labelPos: [672, 405],
+        fontSize: 14,
+        vertical: true,
+        lat: 24.1805, lng: 120.6420
+      },
+      {
+        name: "西平里",
+        zone: "東北／水湳／港尾區",
+        desc: "西安里東側、港尾里南側，文華路與西屯路二段逢甲夜市核心人潮區。",
+        fill: "url(#pastelYellow)",
+        points: "708,332 742,322 775,278 785,322 782,368 782,402 705,408",
+        labelPos: [736, 362],
+        fontSize: 14,
+        vertical: true,
+        lat: 24.1795, lng: 120.6448
+      },
+      {
+        name: "大石里",
+        zone: "東北／水湳／港尾區",
+        desc: "東北部偏東南北向狹長區塊，敦化路與陳平路周邊，緊鄰水湳經貿園區。",
+        fill: "url(#pastelBlue)",
+        points: "785,322 832,325 835,368 848,378 835,442 825,488 795,488 808,425 782,402 782,368",
+        labelPos: [818, 412],
+        fontSize: 14,
+        vertical: true,
+        lat: 24.1868, lng: 120.6695
+      },
+
+      // ==================== 4. 逢甲／十二期／水湳南側區（10里） ====================
+      {
+        name: "鵬程里",
+        zone: "逢甲／十二期／水湳南側區",
+        desc: "西平里南側、大石里西側，凱旋路與河南路交會，緊鄰中央公園南側。",
+        fill: "url(#pastelPurple)",
+        points: "705,408 782,402 808,425 795,488 755,488 725,478 685,468 678,468 685,432",
+        labelPos: [745, 446],
+        fontSize: 14.5,
+        lat: 24.1762, lng: 120.6512
+      },
+      {
+        name: "大福里",
+        zone: "逢甲／十二期／水湳南側區",
+        desc: "西屯最東端凸出小區塊，長安路與中清路沿線傳統文教商圈。",
+        fill: "url(#pastelBlue)",
+        points: "892,422 908,422 912,462 938,462 938,492 888,492 892,455",
+        labelPos: [926, 476],
+        fontSize: 13,
+        lat: 24.1792, lng: 120.6672
+      },
+      {
+        name: "大鵬里",
+        zone: "逢甲／十二期／水湳南側區",
+        desc: "大福里南側、大石里東側，中平路與大鵬路商圈，鄰近水湳市場。",
+        fill: "url(#pastelGreen)",
+        points: "835,442 892,455 888,492 938,492 935,515 882,542 868,518 852,518 848,488 825,488",
+        labelPos: [894, 512],
+        fontSize: 13.5,
+        lat: 24.1825, lng: 120.6642
+      },
+      {
+        name: "大河里",
+        zone: "逢甲／十二期／水湳南側區",
+        desc: "鵬程里東南側區塊，河南路二段北側與甘肅路一帶住宅區。",
+        fill: "url(#pastelYellow)",
+        points: "795,488 825,488 848,488 852,518 868,518 842,542 805,542 792,555 772,538 795,505",
+        labelPos: [818, 518],
+        fontSize: 14,
+        lat: 24.1775, lng: 120.6565
+      },
+      {
+        name: "至善里",
+        zone: "逢甲／十二期／水湳南側區",
+        desc: "西墩里東南側、逢甲里西側，至善路與逢甲路沿線河畔步道社區。",
+        fill: "url(#pastelPink)",
+        points: "638,448 655,485 678,468 682,495 655,532 615,532 615,478",
+        labelPos: [644, 505],
+        fontSize: 13.5,
+        lat: 24.1712, lng: 120.6405
+      },
+      {
+        name: "逢甲里",
+        zone: "逢甲／十二期／水湳南側區",
+        desc: "至善里東側，逢甲大學周邊與福星路商圈，學生與商業活動極為熱絡。",
+        fill: "url(#pastelPurple)",
+        points: "678,468 725,478 722,522 688,522 655,532 682,495",
+        labelPos: [692, 502],
+        fontSize: 13.5,
+        lat: 24.1768, lng: 120.6468
+      },
+      {
+        name: "逢福里",
+        zone: "逢甲／十二期／水湳南側區",
+        desc: "逢甲里東側區塊，福星路與河南路二段交會，生活機能完善。",
+        fill: "url(#pastelPink)",
+        points: "725,478 755,488 795,488 795,505 772,538 752,562 722,522",
+        labelPos: [758, 518],
+        fontSize: 13.5,
+        vertical: true,
+        lat: 24.1735, lng: 120.6442
+      },
+      {
+        name: "上石里",
+        zone: "逢甲／十二期／水湳南側區",
+        desc: "逢甲里與至善里南側，上石國小與西屯路二段沿線優質文教住宅區。",
+        fill: "url(#pastelPurple)",
+        points: "655,532 688,522 722,522 752,562 725,578 682,555 668,542",
+        labelPos: [702, 546],
+        fontSize: 13.5,
+        lat: 24.1725, lng: 120.6518
+      },
+      {
+        name: "上安里",
+        zone: "逢甲／十二期／水湳南側區",
+        desc: "至善里南側、上石里西側，上安路與青海路二段交會住宅區。",
+        fill: "url(#pastelYellow)",
+        points: "615,532 655,532 668,542 682,555 675,585 632,592 615,568",
+        labelPos: [646, 566],
+        fontSize: 13.5,
+        lat: 24.1685, lng: 120.6422
+      },
+      {
+        name: "上德里",
+        zone: "逢甲／十二期／水湳南側區",
+        desc: "上安里東側、上石里南側，青海路與黎明路交會，家樂福商圈核心。",
+        fill: "url(#pastelGreen)",
+        points: "682,555 725,578 708,605 662,612 632,592 675,585",
+        labelPos: [684, 588],
+        fontSize: 13.5,
+        lat: 24.1695, lng: 120.6475
+      },
+
+      // ==================== 5. 新市政／七期與何厝地區（11里） ====================
+      {
+        name: "潮洋里",
+        zone: "新市政／七期與何厝地區",
+        desc: "中南部偏西大型區塊，包含潮洋環保公園、足球場與朝馬轉運站周邊。",
+        fill: "url(#pastelGreen)",
+        points: "548,488 552,478 615,478 615,568 632,592 662,612 628,672 562,642 462,625 492,535 532,512",
+        labelPos: [568, 595],
+        fontSize: 15.5,
+        lat: 24.1582, lng: 120.6345
+      },
+      {
+        name: "惠來里",
+        zone: "新市政／七期與何厝地區",
+        desc: "七期新市政中心核心大型行政里，涵蓋臺中市政府、市議會與國家歌劇院。",
+        fill: "url(#pastelYellow)",
+        points: "662,612 708,605 725,578 752,562 768,595 752,638 742,672 722,695 718,735 612,735 595,718 565,718 562,642 628,672",
+        labelPos: [665, 678],
+        fontSize: 17,
+        lat: 24.1618, lng: 120.6465
+      },
+      {
+        name: "何仁里",
+        zone: "新市政／七期與何厝地區",
+        desc: "逢福里與大河里南側區塊，甘肅路與漢口路一段交會，鄰近文華高中。",
+        fill: "url(#pastelYellow)",
+        points: "752,562 772,538 792,555 805,542 842,542 858,568 828,588 795,588 768,595",
+        labelPos: [802, 568],
+        fontSize: 14,
+        lat: 24.1732, lng: 120.6635
+      },
+      {
+        name: "何源里",
+        zone: "新市政／七期與何厝地區",
+        desc: "大鵬里南側、西屯最東緣南北向區塊，重慶路與文心路三段捷運生活圈。",
+        fill: "url(#pastelBlue)",
+        points: "868,518 882,542 935,515 925,568 912,612 888,612 872,582 858,568 842,542",
+        labelPos: [894, 576],
+        fontSize: 14,
+        lat: 24.1738, lng: 120.6698
+      },
+      {
+        name: "何德里",
+        zone: "新市政／七期與何厝地區",
+        desc: "何仁里東側、何源里西側，寧夏路與漢口路商圈，美食小吃林立。",
+        fill: "url(#pastelBlue)",
+        points: "828,588 858,568 872,582 888,612 855,622 818,615",
+        labelPos: [856, 602],
+        fontSize: 13.5,
+        lat: 24.1698, lng: 120.6678
+      },
+      {
+        name: "何福里",
+        zone: "新市政／七期與何厝地區",
+        desc: "東南角偏東行政里，青海路一段與文心路三段交會，捷運櫻花文心站周邊。",
+        fill: "url(#pastelYellow)",
+        points: "888,612 912,612 925,638 898,655 865,642 855,622",
+        labelPos: [896, 634],
+        fontSize: 13.5,
+        lat: 24.1692, lng: 120.6612
+      },
+      {
+        name: "何安里",
+        zone: "新市政／七期與何厝地區",
+        desc: "惠來里東側區塊，四川路與何厝街一帶，鄰近何厝國小與公園綠地。",
+        fill: "url(#pastelPurple)",
+        points: "768,595 795,588 828,588 818,615 802,638 752,638",
+        labelPos: [786, 616],
+        fontSize: 13.5,
+        lat: 24.1652, lng: 120.6585
+      },
+      {
+        name: "何厝里",
+        zone: "新市政／七期與何厝地區",
+        desc: "何安里東側區塊，臺灣大道二段與漢口路口，傳統聚落與商辦大樓並存。",
+        fill: "url(#pastelBlue)",
+        points: "818,615 855,622 865,642 848,668 825,672 782,658 802,638",
+        labelPos: [824, 646],
+        fontSize: 13.5,
+        lat: 24.1655, lng: 120.6652
+      },
+      {
+        name: "何成里",
+        zone: "新市政／七期與何厝地區",
+        desc: "惠來里東南側區塊，市政北一路與文心路二段交會周邊住宅區。",
+        fill: "url(#pastelPink)",
+        points: "752,638 802,638 782,658 772,695 722,695 742,672",
+        labelPos: [754, 678],
+        fontSize: 13.5,
+        lat: 24.1625, lng: 120.6548
+      },
+      {
+        name: "何明里",
+        zone: "新市政／七期與何厝地區",
+        desc: "何厝里東南側、何福里南側，大墩十九街與精誠路精緻餐飲商圈。",
+        fill: "url(#pastelPurple)",
+        points: "865,642 898,655 868,695 832,695 825,672 848,668",
+        labelPos: [856, 676],
+        fontSize: 13.5,
+        lat: 24.1605, lng: 120.6592
+      },
+      {
+        name: "何南里",
+        zone: "新市政／七期與何厝地區",
+        desc: "西屯最東南端尖角區塊，大業路與文心路二段交會，鄰近捷運水安宮站。",
+        fill: "url(#pastelBlue)",
+        points: "782,658 825,672 832,695 815,722 772,722 772,695",
+        labelPos: [798, 698],
+        fontSize: 13.5,
+        lat: 24.1588, lng: 120.6535
+      }
+    ];
+
+    // 7 大案件類別快選膠囊
+    const PETITION_CATEGORIES = [
+      { id: "road", label: "道路坑洞／標線", icon: "🛣️" },
+      { id: "light", label: "路燈故障／號誌", icon: "💡" },
+      { id: "clean", label: "環境衛生／清溝", icon: "🧹" },
+      { id: "park", label: "公園綠地／行道樹", icon: "🌳" },
+      { id: "traffic", label: "違規停車／交通", icon: "🚦" },
+      { id: "water", label: "水利排水／積水", icon: "💧" },
+      { id: "other", label: "其他市政建議", icon: "📝" }
+    ];
+
+    // 全域狀態
+    let currentSelectedVillage = null;
+    let currentMapMode = "A";
+    let uploadedPhotos = [];
+    let lastCreatedTicket = null;
+    let leafletMapInstance = null;
+    let leafletMarkers = {};
+
+    // =========================================================================
+    // 【開發者設定區】請直接在此修改網站標題、標語、接收 Email 與 GAS 試算表網址
+    // =========================================================================
+    const DEFAULT_RECIPIENT_EMAIL = "service@example.com";
+    const DEFAULT_GAS_WEB_APP_URL = ""; // 貼上您的 Google Apps Script /exec 網址即可啟用自動寫入試算表
+
+    const SITE_CONFIG = {
+      title: "西屯，我處理！",
+      sub1: "您的問題，芩妤處理；",
+      sub2: "勤於處理，您的問題",
+      recipientEmail: DEFAULT_RECIPIENT_EMAIL,
+      gasWebAppUrl: DEFAULT_GAS_WEB_APP_URL
+    };
+
+    // ==================== 初始化 ====================
+    document.addEventListener("DOMContentLoaded", () => {
+      applySiteConfig();
+      populateGroupedDropdown();
+      renderOfficialSvgMap();
+      renderCategoryChips();
+      initSvgPanZoom();
+      updateHistoryBadge();
+    });
+
+    // ==================== 1. 無障礙字級切換 (16px / 18px / 20px) ====================
+    function setFontSize(size) {
+      const htmlEl = document.documentElement;
+      htmlEl.classList.remove("font-size-md", "font-size-lg");
+      if (size === "md") htmlEl.classList.add("font-size-md");
+      if (size === "lg") htmlEl.classList.add("font-size-lg");
+
+      const btns = {
+        sm: document.getElementById("btnFontSm"),
+        md: document.getElementById("btnFontMd"),
+        lg: document.getElementById("btnFontLg")
+      };
+
+      Object.keys(btns).forEach(key => {
+        if (key === size) {
+          btns[key].className = "px-2.5 py-1 text-xs sm:text-sm font-bold rounded-lg transition bg-white text-brand-dark shadow-sm";
+        } else {
+          btns[key].className = "px-2.5 py-1 text-xs sm:text-sm font-bold rounded-lg transition text-white hover:bg-white/20 border border-white/35";
+        }
+      });
+
+      const labelMap = { sm: "標準字級 (16px)", md: "放大字級 (18px)", lg: "特大字級 (20px)" };
+      showToast(`已切換為 ${labelMap[size]}`);
+    }
+
+    // ==================== 2. 生活圈分組下拉選單 ====================
+    function populateGroupedDropdown() {
+      const select = document.getElementById("villageSelect");
+      const zones = [
+        "西北大肚山／中科區",
+        "西南部工業區／溪西區",
+        "東北／水湳／港尾區",
+        "逢甲／十二期／水湳南側區",
+        "新市政／七期與何厝地區"
+      ];
+
+      zones.forEach(zoneName => {
+        const group = document.createElement("optgroup");
+        group.label = `── ${zoneName} ──`;
+        XITUN_VILLAGES.filter(v => v.zone === zoneName).forEach(v => {
+          const opt = document.createElement("option");
+          opt.value = v.name;
+          opt.textContent = v.name;
+          group.appendChild(opt);
+        });
+        select.appendChild(group);
+      });
+    }
+
+    function handleSelectDropdown(villageName) {
+      if (!villageName) return;
+      selectVillage(villageName, true);
+    }
+
+    // ==================== 3. 方案 A：官方行政區域圖精準 SVG 繪製 ====================
+    function renderOfficialSvgMap() {
+      const shadowLayer = document.getElementById("shadowBaseLayer");
+      const polyLayer = document.getElementById("villagesPolygonLayer");
+      const labelLayer = document.getElementById("villagesLabelLayer");
+      const tooltip = document.getElementById("floatingTooltip");
+
+      shadowLayer.innerHTML = "";
+      polyLayer.innerHTML = "";
+      labelLayer.innerHTML = "";
+
+      XITUN_VILLAGES.forEach(v => {
+        const shadowPoly = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+        shadowPoly.setAttribute("points", v.points);
+        shadowPoly.setAttribute("fill", "#64748B");
+        shadowPoly.setAttribute("stroke", "#64748B");
+        shadowPoly.setAttribute("stroke-width", "2");
+        shadowPoly.setAttribute("stroke-linejoin", "round");
+        shadowLayer.appendChild(shadowPoly);
+
+        const poly = document.createElementNS("http://www.w3.org/2000/svg", "polygon");
+        poly.setAttribute("points", v.points);
+        poly.setAttribute("fill", v.fill);
+        poly.setAttribute("class", "village-shape");
+        poly.setAttribute("data-village", v.name);
+
+        poly.addEventListener("mouseenter", () => {
+          document.getElementById("ttName").textContent = `臺中市西屯區 ${v.name}`;
+          document.getElementById("ttZone").textContent = `📍 ${v.zone}`;
+          document.getElementById("ttDesc").textContent = v.desc;
+          tooltip.classList.remove("hidden");
+          document.getElementById("hoverVillageHint").textContent = `📍 ${v.name}（${v.zone}）— 點擊開始陳情`;
+        });
+
+        poly.addEventListener("mousemove", (e) => {
+          const offsetX = 16;
+          const offsetY = 16;
+          let left = e.clientX + offsetX;
+          let top = e.clientY + offsetY;
+          if (left + 250 > window.innerWidth) left = e.clientX - 250;
+          if (top + 120 > window.innerHeight) top = e.clientY - 120;
+          tooltip.style.left = `${left}px`;
+          tooltip.style.top = `${top}px`;
+        });
+
+        poly.addEventListener("mouseleave", () => {
+          tooltip.classList.add("hidden");
+          document.getElementById("hoverVillageHint").textContent = currentSelectedVillage
+            ? `目前已選中：【${currentSelectedVillage}】`
+            : "點擊任一行政里區塊開始陳情（支援拖曳與縮放）";
+        });
+
+        poly.addEventListener("click", (e) => {
+          if (svgDragMoved) return;
+          e.stopPropagation();
+          tooltip.classList.add("hidden");
+          selectVillage(v.name, false);
+        });
+
+        polyLayer.appendChild(poly);
+
+        const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        text.setAttribute("x", v.labelPos[0]);
+        text.setAttribute("y", v.labelPos[1]);
+        text.setAttribute("font-size", v.fontSize || 14);
+        text.setAttribute("class", "village-text");
+        text.setAttribute("data-label", v.name);
+
+        if (v.vertical) {
+          const chars = v.name.split("");
+          const lineHeight = (v.fontSize || 13) + 1.5;
+          const startY = v.labelPos[1] - ((chars.length - 1) * lineHeight) / 2;
+          chars.forEach((ch, idx) => {
+            const tspan = document.createElementNS("http://www.w3.org/2000/svg", "tspan");
+            tspan.setAttribute("x", v.labelPos[0]);
+            tspan.setAttribute("y", startY + idx * lineHeight);
+            tspan.textContent = ch;
+            text.appendChild(tspan);
+          });
+        } else {
+          text.textContent = v.name;
+        }
+
+        labelLayer.appendChild(text);
+      });
+    }
+
+    function renderPulseIndicator(villageObj) {
+      const pulseLayer = document.getElementById("pulseIndicatorLayer");
+      pulseLayer.innerHTML = "";
+      if (!villageObj) return;
+
+      const ring = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+      ring.setAttribute("cx", villageObj.labelPos[0]);
+      ring.setAttribute("cy", villageObj.labelPos[1]);
+      ring.setAttribute("r", "18");
+      ring.setAttribute("fill", "none");
+      ring.setAttribute("stroke", "#FFFFFF");
+      ring.setAttribute("stroke-width", "3");
+      ring.setAttribute("class", "pulse-ring-circle");
+      pulseLayer.appendChild(ring);
+    }
+
+    let svgTransform = { x: 0, y: 0, scale: 1 };
+    let isSvgDragging = false;
+    let svgDragMoved = false;
+    let dragStart = { x: 0, y: 0 };
+
+    function updateSvgTransform() {
+      const viewport = document.getElementById("svgViewport");
+      viewport.setAttribute("transform", `translate(${svgTransform.x}, ${svgTransform.y}) scale(${svgTransform.scale})`);
+    }
+
+    function zoomSvg(factor) {
+      const newScale = Math.min(Math.max(svgTransform.scale * factor, 0.75), 3.5);
+      const cx = 500;
+      const cy = 380;
+      svgTransform.x = cx - (cx - svgTransform.x) * (newScale / svgTransform.scale);
+      svgTransform.y = cy - (cy - svgTransform.y) * (newScale / svgTransform.scale);
+      svgTransform.scale = newScale;
+      updateSvgTransform();
+    }
+
+    function resetSvgTransform() {
+      svgTransform = { x: 0, y: 0, scale: 1 };
+      updateSvgTransform();
+    }
+
+    function initSvgPanZoom() {
+      const container = document.getElementById("mapContainerA");
+
+      container.addEventListener("mousedown", (e) => {
+        if (e.target.closest("button")) return;
+        isSvgDragging = true;
+        svgDragMoved = false;
+        dragStart = { x: e.clientX - svgTransform.x, y: e.clientY - svgTransform.y };
+      });
+
+      window.addEventListener("mousemove", (e) => {
+        if (!isSvgDragging) return;
+        const dx = e.clientX - dragStart.x;
+        const dy = e.clientY - dragStart.y;
+        if (Math.abs(dx - svgTransform.x) > 4 || Math.abs(dy - svgTransform.y) > 4) {
+          svgDragMoved = true;
+        }
+        svgTransform.x = dx;
+        svgTransform.y = dy;
+        updateSvgTransform();
+      });
+
+      window.addEventListener("mouseup", () => {
+        isSvgDragging = false;
+        setTimeout(() => { svgDragMoved = false; }, 50);
+      });
+
+      container.addEventListener("wheel", (e) => {
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.12 : 0.88;
+        zoomSvg(factor);
+      }, { passive: false });
+
+      let touchStartDist = 0;
+      container.addEventListener("touchstart", (e) => {
+        if (e.touches.length === 1) {
+          isSvgDragging = true;
+          svgDragMoved = false;
+          dragStart = {
+            x: e.touches[0].clientX - svgTransform.x,
+            y: e.touches[0].clientY - svgTransform.y
+          };
+        } else if (e.touches.length === 2) {
+          isSvgDragging = false;
+          touchStartDist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+        }
+      }, { passive: true });
+
+      container.addEventListener("touchmove", (e) => {
+        if (e.touches.length === 1 && isSvgDragging) {
+          const dx = e.touches[0].clientX - dragStart.x;
+          const dy = e.touches[0].clientY - dragStart.y;
+          if (Math.abs(dx - svgTransform.x) > 5 || Math.abs(dy - svgTransform.y) > 5) {
+            svgDragMoved = true;
+          }
+          svgTransform.x = dx;
+          svgTransform.y = dy;
+          updateSvgTransform();
+        } else if (e.touches.length === 2 && touchStartDist > 0) {
+          const currentDist = Math.hypot(
+            e.touches[0].clientX - e.touches[1].clientX,
+            e.touches[0].clientY - e.touches[1].clientY
+          );
+          const factor = currentDist / touchStartDist;
+          if (Math.abs(factor - 1) > 0.04) {
+            zoomSvg(factor > 1 ? 1.06 : 0.94);
+            touchStartDist = currentDist;
+          }
+        }
+      }, { passive: true });
+
+      container.addEventListener("touchend", () => {
+        isSvgDragging = false;
+        touchStartDist = 0;
+        setTimeout(() => { svgDragMoved = false; }, 50);
+      });
+    }
+
+    // ==================== 4. 方案 B：Leaflet + OpenStreetMap 真實地理圖資 ====================
+    function initLeafletMap() {
+      if (leafletMapInstance) {
+        setTimeout(() => leafletMapInstance.invalidateSize(), 100);
+        return;
+      }
+
+      if (typeof L === "undefined") {
+        document.getElementById("leafletFallbackBanner").classList.remove("hidden");
+        return;
+      }
+
+      try {
+        leafletMapInstance = L.map("leafletMap", {
+          center: [24.1785, 120.6425],
+          zoom: 13,
+          zoomControl: true
+        });
+
+        const tileLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom: 19,
+          attribution: '&copy; OpenStreetMap 貢獻者'
+        });
+
+        tileLayer.on("tileerror", () => {
+          document.getElementById("leafletFallbackBanner").classList.remove("hidden");
+        });
+
+        tileLayer.addTo(leafletMapInstance);
+
+        XITUN_VILLAGES.forEach(v => {
+          const icon = L.divIcon({
+            className: "custom-div-icon",
+            html: `<div id="lmarker-${v.name}" class="leaflet-village-marker ${currentSelectedVillage === v.name ? 'active' : ''}">${v.name}</div>`,
+            iconSize: [58, 24],
+            iconAnchor: [29, 12]
+          });
+
+          const marker = L.marker([v.lat, v.lng], { icon }).addTo(leafletMapInstance);
+          marker.bindPopup(`
+            <div style="font-family: 'Noto Sans TC', sans-serif; min-width: 170px;">
+              <strong style="font-size: 14px; color: #0D8A7B;">臺中市西屯區 ${v.name}</strong>
+              <div style="font-size: 11px; color: #64748B; margin: 2px 0 4px;">${v.zone}</div>
+              <p style="font-size: 12px; color: #334155; margin: 0;">${v.desc}</p>
+            </div>
+          `);
+
+          marker.on("click", () => {
+            selectVillage(v.name, false);
+          });
+          leafletMarkers[v.name] = marker;
+        });
+
+        if (currentSelectedVillage) {
+          const target = XITUN_VILLAGES.find(v => v.name === currentSelectedVillage);
+          if (target && leafletMarkers[target.name]) {
+            leafletMapInstance.setView([target.lat, target.lng], 15);
+            leafletMarkers[target.name].openPopup();
+          }
+        }
+      } catch (err) {
+        document.getElementById("leafletFallbackBanner").classList.remove("hidden");
+      }
+    }
+
+    function switchMapMode(mode) {
+      currentMapMode = mode;
+      const tabA = document.getElementById("tabModeA");
+      const tabB = document.getElementById("tabModeB");
+      const boxA = document.getElementById("mapContainerA");
+      const boxB = document.getElementById("mapContainerB");
+
+      if (mode === "A") {
+        tabA.className = "flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition bg-white text-brand-dark shadow-sm";
+        tabA.setAttribute("aria-selected", "true");
+        tabB.className = "flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition text-slate-600 hover:text-slate-900";
+        tabB.setAttribute("aria-selected", "false");
+        boxA.classList.remove("hidden");
+        boxB.classList.add("hidden");
+      } else {
+        tabB.className = "flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition bg-white text-brand-dark shadow-sm";
+        tabB.setAttribute("aria-selected", "true");
+        tabA.className = "flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition text-slate-600 hover:text-slate-900";
+        tabA.setAttribute("aria-selected", "false");
+        boxB.classList.remove("hidden");
+        boxA.classList.add("hidden");
+        initLeafletMap();
+        if (currentSelectedVillage && leafletMapInstance) {
+          const target = XITUN_VILLAGES.find(v => v.name === currentSelectedVillage);
+          if (target) {
+            leafletMapInstance.flyTo([target.lat, target.lng], 15, { duration: 0.8 });
+            if (leafletMarkers[target.name]) leafletMarkers[target.name].openPopup();
+          }
+        }
+      }
+    }
+
+    // ==================== 5. 三向即時同步選取里別 ====================
+    function selectVillage(villageName, flyToOnMap = true) {
+      const villageObj = XITUN_VILLAGES.find(v => v.name === villageName);
+      if (!villageObj) return;
+
+      currentSelectedVillage = villageName;
+      document.getElementById("villageSelect").value = villageName;
+
+      document.querySelectorAll(".village-shape").forEach(el => {
+        if (el.getAttribute("data-village") === villageName) {
+          el.classList.add("selected");
+          el.parentNode.appendChild(el);
+        } else {
+          el.classList.remove("selected");
+        }
+      });
+
+      document.querySelectorAll(".village-text").forEach(el => {
+        if (el.getAttribute("data-label") === villageName) {
+          el.classList.add("selected-text");
+        } else {
+          el.classList.remove("selected-text");
+        }
+      });
+
+      renderPulseIndicator(villageObj);
+      document.getElementById("hoverVillageHint").textContent = `目前已選中：【${villageName}】（${villageObj.zone}）`;
+
+      document.querySelectorAll(".leaflet-village-marker").forEach(el => el.classList.remove("active"));
+      const activeMarkerEl = document.getElementById(`lmarker-${villageName}`);
+      if (activeMarkerEl) activeMarkerEl.classList.add("active");
+
+      if (leafletMapInstance && flyToOnMap) {
+        leafletMapInstance.flyTo([villageObj.lat, villageObj.lng], 15, { duration: 0.8 });
+        if (leafletMarkers[villageName]) leafletMarkers[villageName].openPopup();
+      }
+
+      const petitionSec = document.getElementById("petition-section");
+      const resultSec = document.getElementById("result-section");
+      resultSec.classList.add("hidden");
+      petitionSec.classList.remove("hidden");
+
+      document.getElementById("selectedVillageTitle").textContent = villageObj.name;
+      document.getElementById("selectedVillageZoneBadge").textContent = villageObj.zone;
+      document.getElementById("selectedVillageDesc").textContent = villageObj.desc;
+
+      const locInput = document.getElementById("locationInput");
+      if (!locInput.value || locInput.value.startsWith("臺中市西屯區")) {
+        locInput.value = `臺中市西屯區${villageObj.name} `;
+      }
+
+      setTimeout(() => {
+        petitionSec.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }, 120);
+    }
+
+    function clearSelection() {
+      currentSelectedVillage = null;
+      document.getElementById("villageSelect").value = "";
+      document.querySelectorAll(".village-shape").forEach(el => el.classList.remove("selected"));
+      document.querySelectorAll(".village-text").forEach(el => el.classList.remove("selected-text"));
+      document.querySelectorAll(".leaflet-village-marker").forEach(el => el.classList.remove("active"));
+      renderPulseIndicator(null);
+      document.getElementById("hoverVillageHint").textContent = "點擊任一行政里區塊開始陳情（支援拖曳與縮放）";
+      document.getElementById("petition-section").classList.add("hidden");
+      document.getElementById("result-section").classList.add("hidden");
+      document.getElementById("map-section").scrollIntoView({ behavior: "smooth" });
+    }
+
+    // ==================== 6. 表單互動、Google 試算表串接與送出處理 ====================
+    function renderCategoryChips() {
+      const container = document.getElementById("categoryChips");
+      container.innerHTML = "";
+      PETITION_CATEGORIES.forEach(cat => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "cat-chip inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full border border-slate-300 bg-white hover:bg-brand-light/10 hover:border-brand-light text-xs sm:text-sm font-bold text-slate-700 transition";
+        btn.innerHTML = `<span>${cat.icon}</span><span>${cat.label}</span>`;
+        btn.onclick = () => {
+          document.querySelectorAll(".cat-chip").forEach(c => {
+            c.className = "cat-chip inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full border border-slate-300 bg-white hover:bg-brand-light/10 hover:border-brand-light text-xs sm:text-sm font-bold text-slate-700 transition";
+          });
+          btn.className = "cat-chip inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-full border-2 border-brand-light bg-brand-light text-white text-xs sm:text-sm font-black shadow-sm transition";
+          document.getElementById("selectedCategory").value = cat.label;
+        };
+        container.appendChild(btn);
+      });
+    }
+
+    function fillCurrentGpsHint() {
+      if (!navigator.geolocation) {
+        showToast("您的瀏覽器不支援 GPS 定位功能");
+        return;
+      }
+      showToast("正在取得目前位置座標...");
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const lat = pos.coords.latitude.toFixed(5);
+          const lng = pos.coords.longitude.toFixed(5);
+          const locInput = document.getElementById("locationInput");
+          locInput.value = `${locInput.value.trim()} (GPS: ${lat}, ${lng})`;
+          showToast("已將 GPS 座標附加入地點欄位！");
+        },
+        () => {
+          showToast("無法取得 GPS 定位，請手動輸入路名或地標");
+        },
+        { timeout: 6000 }
+      );
+    }
+
+    function applyTemplate(text) {
+      const textarea = document.getElementById("contentInput");
+      textarea.value = textarea.value ? `${textarea.value.trim()}\n${text}` : text;
+      textarea.focus();
+      showToast("已帶入常用問題描述範本");
+    }
+
+    function handlePhotoUpload(event) {
+      const files = Array.from(event.target.files);
+      if (!files.length) return;
+
+      const remaining = 4 - uploadedPhotos.length;
+      if (remaining <= 0) {
+        showToast("最多可上傳 4 張現場照片");
+        return;
+      }
+
+      files.slice(0, remaining).forEach(file => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          uploadedPhotos.push({ name: file.name, dataUrl: e.target.result });
+          renderPhotoPreviews();
+        };
+        reader.readAsDataURL(file);
+      });
+      event.target.value = "";
+    }
+
+    function renderPhotoPreviews() {
+      const grid = document.getElementById("photoPreviewGrid");
+      grid.innerHTML = "";
+      uploadedPhotos.forEach((photo, idx) => {
+        const card = document.createElement("div");
+        card.className = "relative w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden border border-slate-200 shadow-xs";
+        card.innerHTML = `
+          <img src="${photo.dataUrl}" alt="${escapeHtml(photo.name)}" class="w-full h-full object-cover" />
+          <button type="button" onclick="removePhoto(${idx})" title="移除照片"
+            class="absolute top-1 right-1 w-6 h-6 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-black flex items-center justify-center shadow">
+            ×
+          </button>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function removePhoto(index) {
+      uploadedPhotos.splice(index, 1);
+      renderPhotoPreviews();
+    }
+
+    function toggleAnonymous(isAnon) {
+      const grid = document.getElementById("contactFieldsGrid");
+      const nameInput = document.getElementById("nameInput");
+      const phoneInput = document.getElementById("phoneInput");
+      const socialInput = document.getElementById("socialInput");
+      if (isAnon) {
+        grid.classList.add("opacity-40", "pointer-events-none");
+        nameInput.value = "";
+        phoneInput.value = "";
+        socialInput.value = "";
+      } else {
+        grid.classList.remove("opacity-40", "pointer-events-none");
+      }
+    }
+
+    async function submitToGoogleSheet(payload) {
+      const gasUrl = (SITE_CONFIG.gasWebAppUrl || "").trim();
+      if (!gasUrl) {
+        return {
+          synced: false,
+          status: "unconfigured",
+          message: "尚未設定 Google Apps Script 網址（仍已儲存至本機歷史紀錄與提供複製／Email）。"
+        };
+      }
+
+      try {
+        const response = await fetch(gasUrl, {
+          method: "POST",
+          headers: {
+            "Content-Type": "text/plain;charset=utf-8"
+          },
+          body: JSON.stringify(payload)
+        });
+
+        const result = await response.json();
+        if (result && result.status === "success") {
+          return {
+            synced: true,
+            status: "success",
+            message: "已成功同步寫入 Google 試算表（「陳情紀錄」工作表）。"
+          };
+        }
+        return {
+          synced: false,
+          status: "error",
+          message: `Google 試算表回傳異常：${(result && result.message) || "未知錯誤"}`
+        };
+      } catch (error) {
+        console.error("GAS 傳送錯誤：", error);
+        return {
+          synced: false,
+          status: "network_error",
+          message: "無法連線至 Google 試算表（請確認網址與部署權限是否為「所有人」）。"
+        };
+      }
+    }
+
+    function updateSheetSyncBanner(syncResult) {
+      const banner = document.getElementById("sheetSyncBanner");
+      const icon = document.getElementById("sheetSyncIcon");
+      const text = document.getElementById("sheetSyncText");
+
+      banner.className = "mb-4 px-4 py-3 rounded-xl border text-xs sm:text-sm font-bold flex items-center gap-2";
+      if (syncResult.synced) {
+        banner.classList.add("bg-emerald-50", "border-emerald-200", "text-emerald-800");
+        icon.textContent = "✅";
+      } else if (syncResult.status === "unconfigured") {
+        banner.classList.add("bg-slate-50", "border-slate-200", "text-slate-700");
+        icon.textContent = "ℹ️";
+      } else {
+        banner.classList.add("bg-amber-50", "border-amber-200", "text-amber-800");
+        icon.textContent = "⚠️";
+      }
+      text.textContent = syncResult.message;
+    }
+
+    async function handleFormSubmit(e) {
+      e.preventDefault();
+      if (!currentSelectedVillage) {
+        showToast("請先點選您所在的里別！");
+        return;
+      }
+      const category = document.getElementById("selectedCategory").value;
+      if (!category) {
+        showToast("請點選一個陳情案件類別！");
+        return;
+      }
+
+      const submitBtn = document.getElementById("submitPetitionBtn");
+      const submitBtnText = document.getElementById("submitBtnText");
+      submitBtn.disabled = true;
+      const originalBtnLabel = submitBtnText.textContent;
+      submitBtnText.textContent = "資料傳送中，正在建立追蹤編號...";
+
+      try {
+        const location = document.getElementById("locationInput").value.trim();
+        const content = document.getElementById("contentInput").value.trim();
+        const isAnon = document.getElementById("anonymousToggle").checked;
+        const contactName = isAnon ? "匿名民眾" : (document.getElementById("nameInput").value.trim() || "未填寫");
+        const contactPhone = isAnon ? "無（匿名陳情）" : (document.getElementById("phoneInput").value.trim() || "未填寫");
+        const contactSocial = isAnon ? "" : document.getElementById("socialInput").value.trim();
+
+        const now = new Date();
+        const dateStr = now.getFullYear().toString() +
+          String(now.getMonth() + 1).padStart(2, "0") +
+          String(now.getDate()).padStart(2, "0");
+        const randCode = Math.floor(1000 + Math.random() * 9000);
+        const ticketId = `XT-${dateStr}-${randCode}`;
+        const timestamp = now.toLocaleString("zh-TW", { hour12: false });
+
+        const contactLine = isAnon
+          ? "匿名民眾（免填個資）"
+          : `${contactName}｜電話：${contactPhone}${contactSocial ? `｜LINE/Email：${contactSocial}` : ""}`;
+
+        const summary = [
+          `【${SITE_CONFIG.title} 線上陳情單】`,
+          `• 追蹤編號：${ticketId}`,
+          `• 通報時間：${timestamp}`,
+          `• 接收信箱：${SITE_CONFIG.recipientEmail}`,
+          `• 所屬里別：臺中市西屯區 ${currentSelectedVillage}`,
+          `• 案件類別：${category}`,
+          `• 發生位置：${location}`,
+          `• 問題描述：${content}`,
+          `• 現場照片：${uploadedPhotos.length > 0 ? `已檢附 ${uploadedPhotos.length} 張現場照片` : "無"}`,
+          `• 聯絡方式：${contactLine}`
+        ].join("\n");
+
+        const sheetPayload = {
+          caseId: ticketId,
+          timestamp,
+          village: currentSelectedVillage,
+          category,
+          location,
+          description: content,
+          name: contactName,
+          phone: contactPhone,
+          social: contactSocial,
+          isAnonymous: isAnon,
+          photoCount: uploadedPhotos.length,
+          recipientEmail: SITE_CONFIG.recipientEmail
+        };
+
+        const syncResult = await submitToGoogleSheet(sheetPayload);
+
+        lastCreatedTicket = {
+          id: ticketId,
+          timestamp,
+          village: currentSelectedVillage,
+          category,
+          location,
+          content,
+          photoCount: uploadedPhotos.length,
+          recipientEmail: SITE_CONFIG.recipientEmail,
+          sheetSynced: syncResult.synced,
+          summary
+        };
+
+        saveTicketToStorage(lastCreatedTicket);
+
+        document.getElementById("ticketIdDisplay").textContent = ticketId;
+        document.getElementById("recipientEmailDisplay").textContent = SITE_CONFIG.recipientEmail;
+        document.getElementById("ticketSummaryText").textContent = summary;
+        updateSheetSyncBanner(syncResult);
+
+        document.getElementById("petition-section").classList.add("hidden");
+        const resultSec = document.getElementById("result-section");
+        resultSec.classList.remove("hidden");
+        resultSec.scrollIntoView({ behavior: "smooth", block: "center" });
+      } finally {
+        submitBtn.disabled = false;
+        submitBtnText.textContent = originalBtnLabel;
+      }
+    }
+
+    function sendTicketViaMailto(customTicket) {
+      const ticket = customTicket || lastCreatedTicket;
+      if (!ticket) {
+        showToast("尚無可寄出的陳情案件資料");
+        return;
+      }
+      const recipient = ticket.recipientEmail || SITE_CONFIG.recipientEmail;
+      const subject = encodeURIComponent(`【${SITE_CONFIG.title}】${ticket.village} - ${ticket.category}（${ticket.id}）`);
+      const body = encodeURIComponent(
+        `${ticket.summary}\n\n` +
+        `※ 提醒：若您有上傳現場照片（共 ${ticket.photoCount || 0} 張），請於郵件軟體中手動附加照片檔案後再寄出。`
+      );
+      window.location.href = `mailto:${encodeURIComponent(recipient)}?subject=${subject}&body=${body}`;
+    }
+
+    function resetForNewPetition() {
+      document.getElementById("contentInput").value = "";
+      uploadedPhotos = [];
+      renderPhotoPreviews();
+      document.getElementById("result-section").classList.add("hidden");
+      document.getElementById("petition-section").classList.remove("hidden");
+    }
+
+    function copyTicketText(customText) {
+      const textToCopy = customText || (lastCreatedTicket ? lastCreatedTicket.summary : "");
+      if (!textToCopy) return;
+
+      const textarea = document.createElement("textarea");
+      textarea.value = textToCopy;
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand("copy");
+        showToast("已複製完整陳情摘要，可直接貼上 LINE 傳送！");
+      } catch (err) {
+        showToast("複製失敗，請手動選取文字複製");
+      }
+      document.body.removeChild(textarea);
+    }
+
+    // ==================== 7. LocalStorage 歷史紀錄管理 ====================
+    function getStoredTickets() {
+      try {
+        return JSON.parse(localStorage.getItem("xitun_tickets_v2") || "[]");
+      } catch {
+        return [];
+      }
+    }
+
+    function saveTicketToStorage(ticket) {
+      const list = getStoredTickets();
+      list.unshift(ticket);
+      localStorage.setItem("xitun_tickets_v2", JSON.stringify(list));
+      updateHistoryBadge();
+    }
+
+    function deleteTicketFromStorage(id) {
+      const list = getStoredTickets().filter(t => t.id !== id);
+      localStorage.setItem("xitun_tickets_v2", JSON.stringify(list));
+      updateHistoryBadge();
+      renderHistoryList();
+      showToast("已刪除該筆歷史紀錄");
+    }
+
+    function updateHistoryBadge() {
+      const count = getStoredTickets().length;
+      const badge = document.getElementById("historyBadge");
+      if (count > 0) {
+        badge.textContent = count;
+        badge.classList.remove("hidden");
+      } else {
+        badge.classList.add("hidden");
+      }
+    }
+
+    function openHistoryModal() {
+      renderHistoryList();
+      document.getElementById("historyModal").classList.remove("hidden");
+    }
+
+    function closeHistoryModal() {
+      document.getElementById("historyModal").classList.add("hidden");
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function sendHistoryMailById(id) {
+      const ticket = getStoredTickets().find(t => t.id === id);
+      if (ticket) sendTicketViaMailto(ticket);
+    }
+
+    function copyHistorySummaryById(id) {
+      const ticket = getStoredTickets().find(t => t.id === id);
+      if (ticket) copyTicketText(ticket.summary);
+    }
+
+    function renderHistoryList() {
+      const container = document.getElementById("historyListContainer");
+      const list = getStoredTickets();
+
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-10 text-slate-400">
+            <p class="text-base font-bold mb-1">尚無陳情紀錄</p>
+            <p class="text-xs">點選地圖上的里別送出陳情後，紀錄會自動保存在此處。</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = list.map(item => `
+        <div class="border border-slate-200 rounded-2xl p-4 bg-slate-50/80">
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <span class="font-mono text-xs font-black text-brand-dark bg-brand-light/15 px-2.5 py-0.5 rounded-md">${escapeHtml(item.id)}</span>
+            <span class="text-xs text-slate-400">${escapeHtml(item.timestamp)}</span>
+          </div>
+          <p class="font-black text-slate-800 text-sm mb-1">【${escapeHtml(item.village)}】${escapeHtml(item.category)}</p>
+          <p class="text-xs text-slate-600 mb-2">地點：${escapeHtml(item.location)}</p>
+          <p class="text-xs text-slate-700 bg-white p-2.5 rounded-xl border border-slate-100 mb-3 whitespace-pre-line">${escapeHtml(item.content)}</p>
+          <div class="flex items-center justify-end gap-2">
+            <button type="button" onclick="sendHistoryMailById('${escapeHtml(item.id)}')"
+              class="text-xs font-bold text-amber-700 bg-amber-100 hover:bg-amber-200 px-3 py-1.5 rounded-lg transition">
+              寄出 Email
+            </button>
+            <button type="button" onclick="copyHistorySummaryById('${escapeHtml(item.id)}')"
+              class="text-xs font-bold text-brand-dark bg-brand-light/15 hover:bg-brand-light/25 px-3 py-1.5 rounded-lg transition">
+              複製全文
+            </button>
+            <button type="button" onclick="deleteTicketFromStorage('${escapeHtml(item.id)}')"
+              class="text-xs font-bold text-rose-600 hover:bg-rose-50 px-2.5 py-1.5 rounded-lg transition">
+              刪除
+            </button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    // ==================== 8. 套用程式碼頂部網站設定 ====================
+    function applySiteConfig() {
+      document.title = `${SITE_CONFIG.title}｜臺中市西屯區線上陳情服務網`;
+      document.getElementById("navBrandTitle").textContent = SITE_CONFIG.title;
+      document.getElementById("heroTitle").textContent = SITE_CONFIG.title;
+      document.getElementById("footerTitle").textContent = SITE_CONFIG.title;
+      document.getElementById("heroSubtitle").innerHTML = `${escapeHtml(SITE_CONFIG.sub1)}<br />${escapeHtml(SITE_CONFIG.sub2)}`;
+      document.getElementById("recipientEmailDisplay").textContent = SITE_CONFIG.recipientEmail;
+    }
+
+    // ==================== 9. 訊息提示 Toast ====================
+    let toastTimer = null;
+    function showToast(msg) {
+      const box = document.getElementById("toastBox");
+      const text = document.getElementById("toastMessage");
+      text.textContent = msg;
+      box.classList.remove("opacity-0");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        box.classList.add("opacity-0");
+      }, 2600);
+    }
+  </script>
+</body>
+</html>
